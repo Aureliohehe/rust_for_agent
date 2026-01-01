@@ -1,0 +1,33 @@
+[package]
+name = "ai-agent"
+version = "0.1.0"
+edition = "2024"
+description = "A Claude Code-style AI agent framework and terminal client in Rust"
+license = "MIT"
+readme = "README.md"
+
+[[example]]
+name = "stream_chat"
+path = "examples/stream_chat.rs"
+
+[[example]]
+name = "agent_chat"
+path = "examples/agent_chat.rs"
+
+[dependencies]
+anyhow = "1.0.102"
+dotenvy = "0.15.7"
+async-openai = { version = "0.41.0", features = ["chat-completion"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+tokio = { version = "1.52.3", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+schemars = "1.2.2"
+async-stream = "0.3.6"
+futures = "0.3.34"
+backon = "1.6.0"
+ratatui = "0.30.2"
+crossterm = { version = "0.29.0", features = ["event-stream"] }
+regex = "1.11"
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
