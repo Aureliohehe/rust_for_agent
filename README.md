@@ -572,6 +572,7 @@ cargo build --release --locked --target x86_64-unknown-linux-musl
 ├── .dockerignore              # Docker 构建上下文忽略规则
 ├── .env.example               # 环境变量配置模板
 ├── LICENSE                    # MIT 开源许可证
+├── AGENTS.md                  # AI 编码代理工作约定（验证、提交与推送流程）
 ├── README.md                  # 项目文档
 ├── docs/
 │   └── images/                # 真实运行截图
