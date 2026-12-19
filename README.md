@@ -1,8 +1,10 @@
 <div align="center">
 
-# AI Agent (`ai-agent`)
+# AgentLoom (`agentloom`)
 
 **基于 Rust 实现的 Claude Code 风格 AI Agent 框架与全屏终端客户端**
+
+> 名字取 "loom（织机）" 之意：编排（Agent Loop）、Hooks、MCP 与子代理如经纬线般交织在一起。
 
 [![Rust](https://img.shields.io/badge/Rust-1.85%2B%20Edition%202024-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-3DA639.svg)](LICENSE)
@@ -11,7 +13,7 @@
 
 </div>
 
-`ai-agent` 是一个兼容 **OpenAI Chat Completions 协议** 的 AI Agent 框架与命令行工具。Agent 设计参考 **Claude / Claude Code** 的核心机制：流式 Agent 循环（Agent Loop）、类型安全工具调用、规则化权限与 Plan Mode、全屏 Ratatui TUI、文件检查点回滚（`/rewind`）、分层记忆与 `@文件` 引用、上下文自动/被动压缩、JSONL 会话持久化、后台异步子代理、`SKILL.md` 渐进式技能加载、生命周期 Hooks，以及 MCP（stdio / Streamable HTTP）与 ToolSearch 延迟工具加载。
+`agentloom` 是一个兼容 **OpenAI Chat Completions 协议** 的 AI Agent 框架与命令行工具。Agent 设计参考 **Claude / Claude Code** 的核心机制：流式 Agent 循环（Agent Loop）、类型安全工具调用、规则化权限与 Plan Mode、全屏 Ratatui TUI、文件检查点回滚（`/rewind`）、分层记忆与 `@文件` 引用、上下文自动/被动压缩、JSONL 会话持久化、后台异步子代理、`SKILL.md` 渐进式技能加载、生命周期 Hooks，以及 MCP（stdio / Streamable HTTP）与 ToolSearch 延迟工具加载。
 
 可接入任何兼容 OpenAI Chat Completions 的 API 端点（如 OpenAI、OpenRouter、DeepSeek、Kimi、vLLM 等），也可通过 `ChatModel` trait 替换为自定义模型实现。
 
@@ -49,7 +51,7 @@
 | **全屏 TUI 与行式 REPL** | Ratatui + Crossterm 全屏界面：流式渲染、红绿 Diff、`/` 与 `@文件` 补全、`Esc`/`Ctrl+C` 中断、`y/n/a` 审批弹窗、鼠标滚轮翻页；非 TTY 环境自动回退行式 REPL |
 | **检查点与回滚** | 每轮提问前自动创建检查点，`Write` / `Edit` 前备份原文件；`/rewind [steps]` 同时回滚文件改动与对话历史 |
 | **上下文管理** | 按 ASCII / CJK 区分估算并用 API 真实 `prompt_tokens` 校准；超阈值自动压缩（Auto-Compact），遇到上下文溢出时自动执行 Micro-compact → Compact → 重试 |
-| **分层记忆与 `@文件`** | 自动加载 `~/.claude/CLAUDE.md`、`~/.ai-agent/CLAUDE.md` 及仓库链路上的 `CLAUDE.md` / `AGENTS.md`，支持 `@import` 递归导入与提示词 `@path` 附件展开（自动过滤敏感文件） |
+| **分层记忆与 `@文件`** | 自动加载 `~/.claude/CLAUDE.md`、`~/.agentloom/CLAUDE.md` 及仓库链路上的 `CLAUDE.md` / `AGENTS.md`，支持 `@import` 递归导入与提示词 `@path` 附件展开（自动过滤敏感文件） |
 | **子代理与后台任务** | `Task` 派生独立上下文子代理（`explore` / `general` / 自定义），支持 `run_in_background` 异步执行、`TaskOutput` 查询与 `TaskStop` 独立取消 |
 | **持久化 Shell** | `Bash` 默认在跨平台持久化 Shell 中运行（保留 `cd` 与环境变量），支持超时、取消与后台运行（`BashOutput` / `KillShell`） |
 | **生态兼容** | 自动发现 `.claude/` 下的 Skills、自定义子代理、斜杠命令、Hooks 与 MCP 配置；MCP 支持 stdio 与 Streamable HTTP；工具数超阈值时自动启用 ToolSearch |
@@ -59,7 +61,7 @@
 
 ## 实际运行效果
 
-> 以下截图均在真实 Windows 终端中启动编译后的 `ai-agent` 二进制捕获。为在无真实 API Key 的环境下验证完整闭环，模型端指向本地 OpenAI 兼容 SSE 测试服务；图中的 `Read`、`Edit`、`Bash (cargo test)`、Diff 渲染、权限审批、`/rewind` 文件恢复与测试统计均为程序真实执行结果。
+> 以下截图均在真实 Windows 终端中启动编译后的 `agentloom` 二进制捕获。为在无真实 API Key 的环境下验证完整闭环，模型端指向本地 OpenAI 兼容 SSE 测试服务；图中的 `Read`、`Edit`、`Bash (cargo test)`、Diff 渲染、权限审批、`/rewind` 文件恢复与测试统计均为程序真实执行结果。
 
 ### 1. 全屏 TUI：流式推理、工具调用、Diff 高亮与命令执行
 
@@ -140,7 +142,7 @@ flowchart TB
     subgraph External["外部服务与协议"]
         API["OpenAI 兼容 API<br/>(OpenAI / OpenRouter / DeepSeek / Kimi / vLLM)"]
         MCP["src/mcp.rs<br/>MCP stdio / Streamable HTTP"]
-        Disk["本地文件系统<br/>~/.ai-agent/sessions · .claude/ · .mcp.json"]
+        Disk["本地文件系统<br/>~/.agentloom/sessions · .claude/ · .mcp.json"]
     end
 
     Main --> TUI
@@ -221,8 +223,8 @@ cargo run --release -- "查看 @src/lib.rs 并总结 llm 模块的功能"
 ```bash
 cargo build --release --locked
 # 产物位置：
-#   Linux / macOS: target/release/ai-agent
-#   Windows:       target/release/ai-agent.exe
+#   Linux / macOS: target/release/agentloom
+#   Windows:       target/release/agentloom.exe
 ```
 
 ### 方式二：安装到 Cargo 全局 Bin 目录
@@ -230,7 +232,7 @@ cargo build --release --locked
 ```bash
 cargo install --path . --locked
 # 安装后可全局调用（确保 ~/.cargo/bin 已加入 PATH）
-ai-agent --help
+agentloom --help
 ```
 
 ### 方式三：作为 Rust 库集成
@@ -239,7 +241,7 @@ ai-agent --help
 
 ```toml
 [dependencies]
-ai-agent = { path = "/path/to/rust_for_agent" }
+agentloom = { path = "/path/to/rust_for_agent" }
 tokio = { version = "1", features = ["full"] }
 futures = "0.3"
 ```
@@ -251,13 +253,13 @@ futures = "0.3"
 | 能力 | 自动加载路径 | 关闭方式 |
 | --- | --- | --- |
 | 环境变量 | 当前目录 `.env` | 不创建 `.env`，直接设置系统环境变量 |
-| 分层记忆 | `~/.claude/CLAUDE.md`、`~/.ai-agent/CLAUDE.md`、Git 根目录到当前目录链路上的 `CLAUDE.md` / `AGENTS.md` | `AGENT_LOAD_MEMORY=0` |
-| MCP 服务 | `~/.ai-agent/mcp.json`、`~/.claude/mcp.json`、`<git-root>/.mcp.json`、`<git-root>/.claude/mcp.json`、`<cwd>/.mcp.json` | `AGENT_LOAD_MCP=0` |
-| 生命周期 Hooks | `~/.claude/settings.json`、`~/.ai-agent/settings.json`、`.claude/settings.json`、`.claude/settings.local.json`、`.ai-agent/settings.json` | `AGENT_LOAD_HOOKS=0` |
-| Skills 技能 | 用户级与项目链路上的 `.claude/skills`、`.agents/skills`、`.ai-agent/skills` 下的 `SKILL.md` | `AGENT_LOAD_SKILLS=0` |
+| 分层记忆 | `~/.claude/CLAUDE.md`、`~/.agentloom/CLAUDE.md`、Git 根目录到当前目录链路上的 `CLAUDE.md` / `AGENTS.md` | `AGENT_LOAD_MEMORY=0` |
+| MCP 服务 | `~/.agentloom/mcp.json`、`~/.claude/mcp.json`、`<git-root>/.mcp.json`、`<git-root>/.claude/mcp.json`、`<cwd>/.mcp.json` | `AGENT_LOAD_MCP=0` |
+| 生命周期 Hooks | `~/.claude/settings.json`、`~/.agentloom/settings.json`、`.claude/settings.json`、`.claude/settings.local.json`、`.agentloom/settings.json` | `AGENT_LOAD_HOOKS=0` |
+| Skills 技能 | 用户级与项目链路上的 `.claude/skills`、`.agents/skills`、`.agentloom/skills` 下的 `SKILL.md` | `AGENT_LOAD_SKILLS=0` |
 | 自定义子代理 | `~/.claude/agents/*.md`、`.claude/agents/*.md` | 移除对应 `.md` 文件 |
 | 自定义斜杠命令 | `~/.claude/commands/*.md`、`.claude/commands/*.md`（子目录映射为 `/namespace:cmd`） | 移除对应 `.md` 文件 |
-| 会话持久化 | `~/.ai-agent/sessions/<目录slug>-<hash>/<session_id>.jsonl` | `--no-session` 或修改 `AGENT_SESSION_DIR` |
+| 会话持久化 | `~/.agentloom/sessions/<目录slug>-<hash>/<session_id>.jsonl` | `--no-session` 或修改 `AGENT_SESSION_DIR` |
 
 ---
 
@@ -274,10 +276,10 @@ CLI 启动时会通过 `dotenvy` 自动读取当前目录的 `.env`（系统环�
 | `AGENT_MAX_TURNS` | `25` | 单次任务最大 Agent 循环轮数 |
 | `AGENT_COMPACT_THRESHOLD` | `60000` | 触发自动上下文压缩的估算 Token 阈值（`0` 表示关闭自动压缩） |
 | `AGENT_LOAD_MEMORY` | `true` | 是否加载分层记忆文件（`0` / `false` / `off` 关闭） |
-| `AGENT_SESSION_DIR` | `~/.ai-agent/sessions` | JSONL 会话持久化根目录 |
+| `AGENT_SESSION_DIR` | `~/.agentloom/sessions` | JSONL 会话持久化根目录 |
 | `AGENT_LOAD_SKILLS` | `true` | 是否发现 `SKILL.md` 技能（`0` / `false` / `off` 关闭） |
 | `AGENT_LOAD_MCP` | `true` | 是否加载 MCP 配置（`0` / `false` / `off` 关闭） |
-| `AGENT_PLAN_FILE` | `~/.ai-agent/plans/<目录slug>-<hash>/current-plan.md` | Plan Mode 下唯一允许编辑的计划文件路径 |
+| `AGENT_PLAN_FILE` | `~/.agentloom/plans/<目录slug>-<hash>/current-plan.md` | Plan Mode 下唯一允许编辑的计划文件路径 |
 | `AGENT_PERMISSION_MODE` | `auto` | 初始权限模式：`auto` / `accept_edits` / `read_only` / `plan` |
 | `AGENT_PERMISSION_RULES` | - | 分号分隔的权限规则，如 `deny:Bash(rm -rf:*);allow:Bash(cargo test:*)` |
 | `AGENT_SHELL` | 未设置（Windows 使用持久化 `cmd`，Unix 使用持久化 `sh`） | 设置后（如 `bash -c`）改用一次性 Shell 执行命令 |
@@ -291,7 +293,7 @@ CLI 启动时会通过 `dotenvy` 自动读取当前目录的 `.env`（系统环�
 ### 1. CLI 启动参数
 
 ```text
-Usage: ai-agent [OPTIONS] [PROMPT]
+Usage: agentloom [OPTIONS] [PROMPT]
 
 Options:
   --resume, -r [ID]  按会话 ID 或前缀恢复会话（省略 ID 时恢复最近一次）
@@ -400,7 +402,7 @@ AGENT_PERMISSION_RULES=deny:Bash(rm -rf:*);allow:Bash(cargo test:*);allow:Read
 
 ### 7. 生命周期 Hooks
 
-在 `.claude/settings.json` 或 `.ai-agent/settings.json` 中配置（兼容 Claude Code 格式）：
+在 `.claude/settings.json` 或 `.agentloom/settings.json` 中配置（兼容 Claude Code 格式）：
 
 ```json
 {
@@ -434,7 +436,7 @@ AGENT_PERMISSION_RULES=deny:Bash(rm -rf:*);allow:Bash(cargo test:*);allow:Read
 以下示例演示如何注册自定义工具并流式运行 Agent（完整可运行代码见 [`examples/agent_chat.rs`](examples/agent_chat.rs)）：
 
 ```rust
-use ai_agent::{
+use agentloom::{
     agent::{Agent, AgentConfig, AgentEvent},
     tools::{PermissionMode, ToolPermission, ToolRegistry, TypedTool},
 };
@@ -467,7 +469,7 @@ async fn main() -> anyhow::Result<()> {
     let mut config = AgentConfig::from_env();
     config.permission_mode = PermissionMode::ReadOnly;
     let mut agent = Agent::with_model(
-        std::sync::Arc::new(ai_agent::llm::model::OpenAiModel::from_env()),
+        std::sync::Arc::new(agentloom::llm::model::OpenAiModel::from_env()),
         config,
         tools,
     )?;
@@ -497,7 +499,7 @@ cargo run --example stream_chat
 
 ## 部署方案
 
-`ai-agent` 是**本地 CLI/TUI 工具与 Rust 库**，不监听网络端口、不依赖数据库，因此**无需数据库初始化、反向代理或服务端 HTTPS 配置**。部署的核心是分发二进制并安全配置 API 密钥。
+`agentloom` 是**本地 CLI/TUI 工具与 Rust 库**，不监听网络端口、不依赖数据库，因此**无需数据库初始化、反向代理或服务端 HTTPS 配置**。部署的核心是分发二进制并安全配置 API 密钥。
 
 ### 1. 本地开发环境
 
@@ -513,11 +515,11 @@ cargo run -- --plain   # 或直接 cargo run 进入 TUI
 
 ```bash
 cargo build --release --locked
-sudo install -m 755 target/release/ai-agent /usr/local/bin/ai-agent
+sudo install -m 755 target/release/agentloom /usr/local/bin/agentloom
 
 # 无桌面/SSH 非交互环境建议使用行式 REPL 或单次任务模式（全屏 TUI 需要 TTY，可配合 ssh -t）
-ai-agent --plain
-ai-agent --no-session "总结当前目录下的 README.md"
+agentloom --plain
+agentloom --no-session "总结当前目录下的 README.md"
 ```
 
 **密钥安全建议**：
@@ -531,25 +533,25 @@ ai-agent --no-session "总结当前目录下的 README.md"
 
 ```bash
 # 构建镜像
-docker build -t ai-agent:0.1.0 -t ai-agent:latest .
+docker build -t agentloom:0.1.0 -t agentloom:latest .
 
 # 验证安装
-docker run --rm ai-agent:latest --help
+docker run --rm agentloom:latest --help
 
 # 单次任务（挂载当前目录到 /workspace 并传入 .env）
 docker run --rm \
   -v "$PWD:/workspace" \
   --env-file .env \
-  ai-agent:latest --no-session "列出当前目录的文件并总结项目结构"
+  agentloom:latest --no-session "列出当前目录的文件并总结项目结构"
 
 # 交互式会话（-it 分配 TTY；Windows PowerShell 可将 $PWD 替换为 ${PWD}）
 docker run --rm -it \
   -v "$PWD:/workspace" \
   --env-file .env \
-  ai-agent:latest --plain
+  agentloom:latest --plain
 ```
 
-> 运行镜像为精简的 `debian:bookworm-slim`，默认仅包含 `ai-agent` 二进制与 CA 证书，**不内置 `cargo`、`python`、`node`/`npx`**。若 Agent 需要在容器内通过 `Bash` 调用这些工具链（或运行 stdio MCP 服务），请基于运行阶段额外安装对应工具，或将 MCP 服务配置为 Streamable HTTP（`url`）模式。
+> 运行镜像为精简的 `debian:bookworm-slim`，默认仅包含 `agentloom` 二进制与 CA 证书，**不内置 `cargo`、`python`、`node`/`npx`**。若 Agent 需要在容器内通过 `Bash` 调用这些工具链（或运行 stdio MCP 服务），请基于运行阶段额外安装对应工具，或将 MCP 服务配置为 Streamable HTTP（`url`）模式。
 
 ### 4. 跨平台构建
 
@@ -705,7 +707,7 @@ cargo test --all-targets
 `/rewind` 通过快照恢复由 `Write` / `Edit` 工具产生的改动（单文件上限 10 MB），并同步截断对话历史。通过 `Bash` 命令直接修改或删除的文件不在快照捕获范围内，请谨慎审批 Shell 命令。
 
 **Q6：可以直接复用 Claude Code 的配置吗？**
-可以。`ai-agent` 会自动读取用户级与项目级的 `.claude/` 目录下的 `CLAUDE.md`、`skills/`、`agents/`、`commands/`、`settings.json`（Hooks）以及 `.mcp.json`。可使用对应的 `AGENT_LOAD_*=0` 环境变量单独关闭。
+可以。`agentloom` 会自动读取用户级与项目级的 `.claude/` 目录下的 `CLAUDE.md`、`skills/`、`agents/`、`commands/`、`settings.json`（Hooks）以及 `.mcp.json`。可使用对应的 `AGENT_LOAD_*=0` 环境变量单独关闭。
 
 **Q7：Windows 下路径为什么显示 `\\?\D:\...` 前缀？**
 这是 Rust 标准库 `Path::canonicalize` 在 Windows 上返回扩展长度路径的正常行为，不影响文件读写与工具使用。

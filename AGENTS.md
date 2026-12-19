@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-`ai-agent` 是基于 Rust（Edition 2024）实现的 Claude Code 风格 AI Agent 框架与终端客户端，兼容 OpenAI Chat Completions 协议，提供全屏 Ratatui TUI、行式 REPL、类型安全工具系统、权限与 Plan Mode、上下文压缩、JSONL 会话持久化、子代理、Skills、Hooks 与 MCP 客户端。
+`agentloom` 是基于 Rust（Edition 2024）实现的 Claude Code 风格 AI Agent 框架与终端客户端，兼容 OpenAI Chat Completions 协议，提供全屏 Ratatui TUI、行式 REPL、类型安全工具系统、权限与 Plan Mode、上下文压缩、JSONL 会话持久化、子代理、Skills、Hooks 与 MCP 客户端。
 
 ## 修改后提交与推送（默认工作流）
 

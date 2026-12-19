@@ -1030,7 +1030,7 @@ fn compose_system_prompt(
 
 fn default_plan_file(working_dir: &Path) -> PathBuf {
     let root = home_dir()
-        .map(|h| h.join(".ai-agent").join("plans"))
-        .unwrap_or_else(|| working_dir.join(".ai-agent").join("plans"));
+        .map(|h| h.join(".agentloom").join("plans"))
+        .unwrap_or_else(|| working_dir.join(".agentloom").join("plans"));
     session_dir_in(&root, working_dir).join("current-plan.md")
 }

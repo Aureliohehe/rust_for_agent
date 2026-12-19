@@ -36,7 +36,7 @@ impl CommandCatalog {
             .unwrap_or_else(|_| working_dir.to_path_buf());
         if let Some(home) = home {
             catalog.scan_dir(&home.join(".claude/commands"), home, "");
-            catalog.scan_dir(&home.join(".ai-agent/commands"), home, "");
+            catalog.scan_dir(&home.join(".agentloom/commands"), home, "");
         }
         let mut chain = Vec::new();
         let mut cursor = cwd;
@@ -48,7 +48,7 @@ impl CommandCatalog {
         }
         for dir in chain {
             catalog.scan_dir(&dir.join(".claude/commands"), &root, "");
-            catalog.scan_dir(&dir.join(".ai-agent/commands"), &root, "");
+            catalog.scan_dir(&dir.join(".agentloom/commands"), &root, "");
         }
         catalog
     }

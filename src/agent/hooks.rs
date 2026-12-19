@@ -93,11 +93,11 @@ impl HookRunner {
         let mut candidates = Vec::new();
         if let Some(home) = home_dir() {
             candidates.push(home.join(".claude").join("settings.json"));
-            candidates.push(home.join(".ai-agent").join("settings.json"));
+            candidates.push(home.join(".agentloom").join("settings.json"));
         }
         candidates.push(working_dir.join(".claude").join("settings.json"));
         candidates.push(working_dir.join(".claude").join("settings.local.json"));
-        candidates.push(working_dir.join(".ai-agent").join("settings.json"));
+        candidates.push(working_dir.join(".agentloom").join("settings.json"));
         Self::from_files(&candidates)
     }
 

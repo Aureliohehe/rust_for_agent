@@ -145,7 +145,7 @@ pub async fn run_repl_loop<W: AsyncWrite + Unpin>(
     write_str(
         &mut out,
         &format!(
-            "AI Agent interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, /exit to quit.\n",
+            "AgentLoom interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, /exit to quit.\n",
             agent.config.model,
             agent.permission_mode(),
             agent.working_dir().display()
@@ -514,7 +514,7 @@ pub async fn handle_command<W: AsyncWrite + Unpin>(
             if hooks.is_empty() {
                 write_str(
                     out,
-                    "[no hooks configured (add hooks to .claude/settings.json or .ai-agent/settings.json)]\n",
+                    "[no hooks configured (add hooks to .claude/settings.json or .agentloom/settings.json)]\n",
                 )
                 .await?;
             } else {

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use ai_agent::{
+use agentloom::{
     agent::{Agent, AgentConfig, AgentEvent},
     cancel::{CancellationToken, CancelledError},
     cli::{PendingApproval, channel_approver, run_repl_loop},
@@ -147,7 +147,7 @@ async fn run_registry_tool(
     ctx: &ToolContext,
     name: &str,
     args: serde_json::Value,
-) -> ai_agent::tools::ToolOutput {
+) -> agentloom::tools::ToolOutput {
     registry.execute(name, args, ctx).await
 }
 
@@ -349,7 +349,7 @@ async fn permission_rules_and_approver_control_execution() {
 async fn cancellation_interrupts_slow_tool_and_keeps_history_valid() {
     let dir = temp_dir("cancel");
     let mut tools = ToolRegistry::new();
-    tools.register(ai_agent::tools::TypedTool::new(
+    tools.register(agentloom::tools::TypedTool::new(
         "Slow",
         "Sleeps for a long time",
         ToolPermission::ReadOnly,

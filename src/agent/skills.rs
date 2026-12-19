@@ -42,7 +42,7 @@ impl SkillCatalog {
             .unwrap_or_else(|_| working_dir.to_path_buf());
 
         if let Some(home) = home {
-            for sub in [".claude/skills", ".agents/skills", ".ai-agent/skills"] {
+            for sub in [".claude/skills", ".agents/skills", ".agentloom/skills"] {
                 let dir = home.join(sub);
                 catalog.scan_dir(&dir, home, SkillScope::User);
             }
@@ -57,7 +57,7 @@ impl SkillCatalog {
             }
         }
         for dir in chain {
-            for sub in [".claude/skills", ".agents/skills", ".ai-agent/skills"] {
+            for sub in [".claude/skills", ".agents/skills", ".agentloom/skills"] {
                 let skills_dir = dir.join(sub);
                 catalog.scan_dir(&skills_dir, &root, SkillScope::Project);
             }

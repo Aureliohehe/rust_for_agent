@@ -1,4 +1,4 @@
-use ai_agent::{
+use agentloom::{
     agent::{Agent, AgentConfig, AgentEvent},
     tools::{PermissionMode, ToolPermission, ToolRegistry, TypedTool},
 };
@@ -31,8 +31,8 @@ async fn main() -> anyhow::Result<()> {
     let mut config = AgentConfig::from_env();
     config.permission_mode = PermissionMode::ReadOnly;
 
-    let model: std::sync::Arc<dyn ai_agent::llm::model::ChatModel> =
-        std::sync::Arc::new(ai_agent::llm::model::OpenAiModel::from_env());
+    let model: std::sync::Arc<dyn agentloom::llm::model::ChatModel> =
+        std::sync::Arc::new(agentloom::llm::model::OpenAiModel::from_env());
     let mut agent = Agent::with_model(model, config, tools)?;
 
     let prompt = std::env::args().skip(1).collect::<Vec<_>>().join(" ");

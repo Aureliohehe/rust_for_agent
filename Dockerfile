@@ -10,7 +10,7 @@ RUN apt-get update \
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY examples ./examples
-RUN cargo build --release --locked --bin ai-agent
+RUN cargo build --release --locked --bin agentloom
 
 FROM debian:bookworm-slim
 
@@ -19,10 +19,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 agent
 
-COPY --from=builder /build/target/release/ai-agent /usr/local/bin/ai-agent
+COPY --from=builder /build/target/release/agentloom /usr/local/bin/agentloom
 
 USER agent
 WORKDIR /workspace
 
-ENTRYPOINT ["ai-agent"]
+ENTRYPOINT ["agentloom"]
 CMD ["--help"]

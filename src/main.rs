@@ -1,6 +1,6 @@
 use std::{io::Write, path::PathBuf};
 
-use ai_agent::{
+use agentloom::{
     agent::{
         Agent, AgentConfig, AgentEvent,
         session::{latest_session_in, resolve_session_in},
@@ -52,7 +52,7 @@ async fn main() -> anyhow::Result<()> {
             }
             "--help" | "-h" => {
                 println!(
-                    r#"Usage: ai-agent [OPTIONS] [PROMPT]
+                    r#"Usage: agentloom [OPTIONS] [PROMPT]
 
 Options:
   --resume, -r [ID]  Resume a session by ID/prefix (default: latest)

@@ -2,7 +2,7 @@ use tokio::task::JoinSet;
 use tracing::{Instrument, Level};
 use tracing_subscriber::FmtSubscriber;
 
-use ai_agent::{
+use agentloom::{
     constant::LIQUID_LFM_2,
     llm::{semaphore::get_semaphore, stream::chat_stream_with_retry},
 };

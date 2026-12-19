@@ -79,7 +79,7 @@ fn load_project_memory_with_home(working_dir: &Path, home: Option<&Path>) -> Loa
     let mut dirs = Vec::new();
     if let Some(home) = home {
         dirs.push((home.join(".claude"), home.to_path_buf()));
-        dirs.push((home.join(".ai-agent"), home.to_path_buf()));
+        dirs.push((home.join(".agentloom"), home.to_path_buf()));
     }
     for dir in chain {
         dirs.push((dir.clone(), root.clone()));

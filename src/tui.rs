@@ -147,7 +147,7 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
         mode: agent.permission_mode(),
         working_dir: agent.working_dir().to_path_buf(),
         entries: vec![DisplayEntry::System(format!(
-            "AI Agent interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, @path to attach files, Esc to interrupt.",
+            "AgentLoom interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, @path to attach files, Esc to interrupt.",
             agent.config.model,
             agent.permission_mode(),
             agent.working_dir().display()
@@ -856,7 +856,7 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
 
     let header = Line::from(vec![
         Span::styled(
-            " AI Agent ",
+            " AgentLoom ",
             Style::default()
                 .bg(Color::Blue)
                 .fg(Color::White)

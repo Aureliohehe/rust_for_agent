@@ -255,7 +255,7 @@ pub fn session_root() -> Option<PathBuf> {
     {
         return Some(PathBuf::from(dir));
     }
-    home_dir().map(|h| h.join(".ai-agent").join("sessions"))
+    home_dir().map(|h| h.join(".agentloom").join("sessions"))
 }
 
 pub fn session_dir_for(working_dir: &Path) -> anyhow::Result<PathBuf> {

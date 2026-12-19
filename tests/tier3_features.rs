@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use ai_agent::{
+use agentloom::{
     agent::{Agent, AgentConfig, subagent::SubagentTool},
     cli::{PendingApproval, channel_approver, run_repl_loop},
     llm::model::ChatModel,
@@ -345,8 +345,8 @@ async fn mcp_connection_failure_is_reported_without_crashing() {
     let mut config = config_for(&dir);
     config.mcp_servers.insert(
         "missing".into(),
-        ai_agent::mcp::McpServerConfig {
-            command: "definitely-not-a-real-binary-ai-agent-12345".into(),
+        agentloom::mcp::McpServerConfig {
+            command: "definitely-not-a-real-binary-agentloom-12345".into(),
             args: Vec::new(),
             env: Default::default(),
             cwd: None,

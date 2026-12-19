@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use ai_agent::{
+use agentloom::{
     agent::{
         Agent, AgentConfig, AgentEvent,
         session::{SessionStore, list_sessions_in, session_dir_in},

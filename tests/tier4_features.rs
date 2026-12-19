@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use ai_agent::{
+use agentloom::{
     agent::{
         Agent, AgentConfig, AgentEvent,
         history::{ConversationHistory, estimate_text_tokens},
@@ -422,7 +422,7 @@ async fn grep_supports_regex_and_rejects_invalid_patterns() {
     let dir = temp_dir("grep_regex");
     std::fs::write(dir.join("a.rs"), "fn main() {}\nlet x = 42;\n").unwrap();
     let tools = ToolRegistry::new().with_builtin_tools();
-    let ctx = ai_agent::tools::ToolContext::new(&dir, PermissionMode::Auto);
+    let ctx = agentloom::tools::ToolContext::new(&dir, PermissionMode::Auto);
 
     let out = tools
         .execute(
@@ -457,7 +457,7 @@ async fn persistent_shell_and_background_bash_work_via_registry() {
     let dir = temp_dir("shell_bg");
     std::fs::create_dir_all(dir.join("nested")).unwrap();
     let tools = ToolRegistry::new().with_builtin_tools();
-    let ctx = ai_agent::tools::ToolContext::new(&dir, PermissionMode::Auto);
+    let ctx = agentloom::tools::ToolContext::new(&dir, PermissionMode::Auto);
 
     let first = tools
         .execute("Bash", json!({"command": "cd nested"}), &ctx)
@@ -808,7 +808,7 @@ async fn custom_agents_and_commands_are_discovered_and_used() {
         MockStep::Stream(final_chunks("main done")),
     ]);
     let mut tools = ToolRegistry::new().with_builtin_tools();
-    tools.register(ai_agent::agent::subagent::SubagentTool::new(
+    tools.register(agentloom::agent::subagent::SubagentTool::new(
         model.clone(),
         config_for(&dir),
         tools.clone(),

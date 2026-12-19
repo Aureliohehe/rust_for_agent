@@ -1,5 +1,5 @@
 [package]
-name = "ai-agent"
+name = "agentloom"
 version = "0.1.0"
 edition = "2024"
 description = "A Claude Code-style AI agent framework and terminal client in Rust"

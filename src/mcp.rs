@@ -92,7 +92,7 @@ fn load_mcp_configs_with_home(
     let root = project_root(working_dir);
     let mut paths = Vec::new();
     if let Some(home) = home {
-        paths.push(home.join(".ai-agent/mcp.json"));
+        paths.push(home.join(".agentloom/mcp.json"));
         paths.push(home.join(".claude/mcp.json"));
     }
     paths.push(root.join(".mcp.json"));
@@ -329,7 +329,7 @@ impl McpClient {
                     "protocolVersion": protocol_version,
                     "capabilities": {},
                     "clientInfo": {
-                        "name": "ai-agent",
+                        "name": "agentloom",
                         "version": env!("CARGO_PKG_VERSION"),
                     }
                 }),
@@ -791,10 +791,10 @@ mod tests {
         let home = base.join("home");
         let proj = base.join("proj");
         std::fs::create_dir_all(proj.join(".git")).unwrap();
-        std::fs::create_dir_all(home.join(".ai-agent")).unwrap();
+        std::fs::create_dir_all(home.join(".agentloom")).unwrap();
 
         std::fs::write(
-            home.join(".ai-agent/mcp.json"),
+            home.join(".agentloom/mcp.json"),
             r#"{"mcpServers":{"fs":{"command":"user-fs"},"db":{"command":"user-db"}}}"#,
         )
         .unwrap();

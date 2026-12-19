@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use ai_agent::{
+use agentloom::{
     agent::{Agent, AgentConfig, AgentEvent, subagent::SubagentTool},
     llm::model::ChatModel,
     tools::{PermissionMode, ToolPermission, ToolRegistry},
@@ -209,7 +209,7 @@ fn temp_workspace(tag: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ai_agent_{tag}_{}_{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("agentloom_{tag}_{}_{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -446,7 +446,7 @@ async fn parallel_read_only_tools_and_custom_typed_tool() {
 
     let dir = temp_workspace("custom");
     let mut tools = ToolRegistry::new();
-    tools.register(ai_agent::tools::TypedTool::new(
+    tools.register(agentloom::tools::TypedTool::new(
         "Add",
         "Add two integers",
         ToolPermission::ReadOnly,
