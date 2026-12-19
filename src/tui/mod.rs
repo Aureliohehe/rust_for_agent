@@ -12,7 +12,10 @@ use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{
+        Block, BorderType, Borders, Clear, List, ListItem, ListState, Paragraph, Scrollbar,
+        ScrollbarOrientation, ScrollbarState, Wrap,
+    },
 };
 use tokio::sync::mpsc;
 
@@ -25,6 +28,12 @@ use crate::{
     },
     tools::{ApprovalDecision, PermissionMode},
 };
+
+mod markdown;
+mod theme;
+
+/// 运行中状态图标的旋转帧。
+const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const BUILTIN_COMMANDS: &[(&str, &str)] = &[
     ("/help", "Show help and keyboard shortcuts"),
@@ -134,6 +143,7 @@ struct AppState {
     message_count: usize,
     custom_commands: Vec<(String, String)>,
     should_quit: bool,
+    spinner_frame: usize,
 }
 
 async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyhow::Result<()> {
@@ -147,17 +157,17 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
         mode: agent.permission_mode(),
         working_dir: agent.working_dir().to_path_buf(),
         entries: vec![DisplayEntry::System(format!(
-            "AgentLoom interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, @path to attach files, Esc to interrupt.",
+            "AgentLoom 交互式会话\n模型: {} | 模式: {:?} | 目录: {}\n输入 /help 查看命令，@路径 引用文件，Esc 中断运行。",
             agent.config.model,
             agent.permission_mode(),
-            agent.working_dir().display()
+            display_dir(agent.working_dir())
         ))],
         input: InputBuffer::default(),
         completion: None,
         approval: None,
         scroll_from_bottom: 0,
         running: false,
-        status: "Ready".to_string(),
+        status: "就绪".to_string(),
         estimated_tokens: agent.estimated_tokens(),
         message_count: agent.messages().len(),
         custom_commands: agent
@@ -167,6 +177,7 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
             .map(|c| (c.name.clone(), c.description.clone()))
             .collect(),
         should_quit: false,
+        spinner_frame: 0,
     };
     let session_label = agent.session_id().map(str::to_string);
 
@@ -253,11 +264,19 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
     });
 
     let mut events = EventStream::new();
+    // 定时 tick：驱动运行中 spinner 动画与光标闪烁。
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(120));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     while !state.should_quit {
         terminal.draw(|frame| render(frame, &state, session_label.as_deref()))?;
 
         tokio::select! {
+            _ = tick.tick() => {
+                if state.running {
+                    state.spinner_frame = state.spinner_frame.wrapping_add(1);
+                }
+            }
             maybe_event = events.next() => {
                 match maybe_event {
                     Some(Ok(Event::Key(key))) if key.kind == KeyEventKind::Press => {
@@ -294,7 +313,7 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
                     }
                     UiUpdate::TurnFinished(snapshot) => {
                         state.running = false;
-                        state.status = "Ready".to_string();
+                        state.status = "就绪".to_string();
                         apply_snapshot(&mut state, snapshot);
                     }
                     UiUpdate::SystemOutput(text, snapshot) => {
@@ -308,7 +327,7 @@ async fn run_tui_loop(terminal: &mut DefaultTerminal, mut agent: Agent) -> anyho
                 }
             }
             Some(pending) = approval_rx.recv() => {
-                state.status = format!("Approval required for {}", pending.request.tool_name);
+                state.status = format!("等待审批: {}", pending.request.tool_name);
                 state.approval = Some(pending);
             }
         }
@@ -330,7 +349,7 @@ fn apply_agent_event(state: &mut AppState, event: AgentEvent) {
     match event {
         AgentEvent::TurnStart { turn } => {
             state.running = true;
-            state.status = format!("Turn {turn} running... (Esc to interrupt)");
+            state.status = format!("第 {turn} 轮运行中… (Esc 中断)");
         }
         AgentEvent::ReasoningDelta(delta) => {
             if let Some(DisplayEntry::Reasoning(text)) = state.entries.last_mut() {
@@ -382,12 +401,12 @@ fn apply_agent_event(state: &mut AppState, event: AgentEvent) {
             after_tokens,
         } => {
             state.entries.push(DisplayEntry::System(format!(
-                "[context compacted: {before_tokens} -> {after_tokens} tokens]"
+                "上下文已压缩: {before_tokens} → {after_tokens} tokens"
             )));
         }
         AgentEvent::MentionsAttached { files } => {
             state.entries.push(DisplayEntry::System(format!(
-                "[attached: {}]",
+                "已附加: {}",
                 files.join(", ")
             )));
         }
@@ -399,7 +418,7 @@ fn apply_agent_event(state: &mut AppState, event: AgentEvent) {
         } => {
             state.running = false;
             state.status = format!(
-                "Done in {total_turns} turn(s) | {} tokens (in: {}, out: {})",
+                "完成 · 共 {total_turns} 轮 | {} tokens (入 {}, 出 {})",
                 total_usage.total_tokens, total_usage.prompt_tokens, total_usage.completion_tokens
             );
             state.scroll_from_bottom = 0;
@@ -427,7 +446,7 @@ fn handle_key(key: KeyEvent, state: &mut AppState, cmd_tx: &mpsc::UnboundedSende
             state.approval = Some(pending);
         } else if let Some(d) = decision {
             let _ = pending.respond.send(d);
-            state.status = "Ready".to_string();
+            state.status = "就绪".to_string();
         }
         return;
     }
@@ -441,7 +460,7 @@ fn handle_key(key: KeyEvent, state: &mut AppState, cmd_tx: &mpsc::UnboundedSende
         KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             if state.running {
                 let _ = cmd_tx.send(AgentCommand::Interrupt);
-                state.status = "Cancelling...".to_string();
+                state.status = "正在取消…".to_string();
             } else if !state.input.is_empty() {
                 state.input.clear();
                 state.completion = None;
@@ -454,7 +473,7 @@ fn handle_key(key: KeyEvent, state: &mut AppState, cmd_tx: &mpsc::UnboundedSende
                 state.completion = None;
             } else if state.running {
                 let _ = cmd_tx.send(AgentCommand::Interrupt);
-                state.status = "Cancelling...".to_string();
+                state.status = "正在取消…".to_string();
             }
         }
         KeyCode::Tab => {
@@ -504,7 +523,7 @@ fn handle_key(key: KeyEvent, state: &mut AppState, cmd_tx: &mpsc::UnboundedSende
                 } else {
                     let _ = cmd_tx.send(AgentCommand::Prompt(text));
                     state.running = true;
-                    state.status = "Running... (Esc to interrupt)".to_string();
+                    state.status = "运行中… (Esc 中断)".to_string();
                 }
             }
         }
@@ -648,14 +667,23 @@ impl CompletionState {
         if area.height == 0 || area.width == 0 {
             return;
         }
+        let title = match self {
+            Self::Slash { .. } => " 命令 ",
+            Self::Mention { .. } => " 文件 ",
+        };
         let (items, selected): (Vec<ListItem>, usize) = match self {
             Self::Slash { items, selected } => (
                 items
                     .iter()
                     .map(|(name, desc)| {
                         ListItem::new(Line::from(vec![
-                            Span::styled(format!("{name:<15}"), Style::default().fg(Color::Cyan)),
-                            Span::styled(desc.clone(), Style::default().fg(Color::Gray)),
+                            Span::styled(
+                                format!(" {name:<16}"),
+                                Style::default()
+                                    .fg(theme::ACCENT)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                            Span::styled(desc.clone(), Style::default().fg(theme::MUTED)),
                         ]))
                     })
                     .collect(),
@@ -666,7 +694,12 @@ impl CompletionState {
             } => (
                 items
                     .iter()
-                    .map(|p| ListItem::new(format!("@{p}")))
+                    .map(|p| {
+                        ListItem::new(Line::from(vec![
+                            Span::styled(" @", Style::default().fg(theme::ACCENT_2)),
+                            Span::styled(p.clone(), Style::default().fg(theme::TEXT)),
+                        ]))
+                    })
                     .collect(),
                 *selected,
             ),
@@ -676,14 +709,17 @@ impl CompletionState {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(Color::DarkGray)),
+                    .border_type(BorderType::Rounded)
+                    .border_style(theme::border())
+                    .title(Span::styled(title, Style::default().fg(theme::BORDER))),
             )
             .highlight_style(
                 Style::default()
-                    .bg(Color::DarkGray)
+                    .bg(theme::SURFACE)
+                    .fg(theme::ACCENT)
                     .add_modifier(Modifier::BOLD),
             )
-            .highlight_symbol("> ");
+            .highlight_symbol("❯ ");
         frame.render_stateful_widget(list, area, &mut list_state);
     }
 }
@@ -854,29 +890,25 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
         ])
         .split(area);
 
+    // ── 顶栏：品牌徽章 + 模型 + 模式徽章 + 目录 ──
     let header = Line::from(vec![
+        Span::styled(" AgentLoom ", theme::badge()),
         Span::styled(
-            " AgentLoom ",
-            Style::default()
-                .bg(Color::Blue)
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD),
+            format!(" {} ", state.model),
+            Style::default().fg(theme::ACCENT_2),
         ),
         Span::styled(
-            format!(" model:{} ", state.model),
-            Style::default().fg(Color::Cyan),
+            format!(" {} ", mode_label(state.mode)),
+            theme::mode_badge(state.mode),
         ),
         Span::styled(
-            format!(" mode:{:?} ", state.mode),
-            Style::default().fg(mode_color(state.mode)),
-        ),
-        Span::styled(
-            format!(" {}", state.working_dir.display()),
-            Style::default().fg(Color::DarkGray),
+            format!(" {} ", display_dir(&state.working_dir)),
+            Style::default().fg(theme::MUTED),
         ),
     ]);
     frame.render_widget(Paragraph::new(header), chunks[0]);
 
+    // ── 对话区：圆角边框 + 滚动条 ──
     let lines = build_display_lines(&state.entries);
     let inner_width = chunks[1].width.saturating_sub(2).max(1) as usize;
     let view_height = chunks[1].height.saturating_sub(2) as usize;
@@ -889,35 +921,90 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
         .saturating_sub(state.scroll_from_bottom as usize)
         .min(u16::MAX as usize) as u16;
 
-    let title = if state.scroll_from_bottom > 0 {
-        format!(
-            " Conversation (scrolled up +{} | PgDn to bottom) ",
-            state.scroll_from_bottom
-        )
+    let title: Line = if state.scroll_from_bottom > 0 {
+        Line::from(vec![
+            Span::styled(" Conversation ", Style::default().fg(theme::BORDER)),
+            Span::styled(
+                format!("↑{} ", state.scroll_from_bottom),
+                Style::default().fg(theme::WARN),
+            ),
+            Span::styled("PgDn", Style::default().fg(theme::MUTED)),
+            Span::styled(" 回到底部", Style::default().fg(theme::BORDER)),
+        ])
     } else {
-        " Conversation ".to_string()
+        Line::from(Span::styled(
+            " Conversation ",
+            Style::default().fg(theme::BORDER),
+        ))
     };
     let conversation = Paragraph::new(lines)
-        .block(Block::default().borders(Borders::ALL).title(title))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(theme::border())
+                .title(title)
+                .title_style(Style::default()),
+        )
         .wrap(Wrap { trim: false })
         .scroll((scroll_y, 0));
     frame.render_widget(conversation, chunks[1]);
+    if total_height > view_height {
+        let mut scrollbar_state =
+            ScrollbarState::new(total_height.saturating_sub(1)).position(scroll_y as usize);
+        frame.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight)
+                .begin_symbol(None)
+                .end_symbol(None)
+                .track_symbol(None)
+                .thumb_symbol("█")
+                .track_style(Style::default().fg(theme::BORDER))
+                .thumb_style(Style::default().fg(theme::ACCENT)),
+            chunks[1],
+            &mut scrollbar_state,
+        );
+    }
 
+    // ── 输入区：圆角边框，运行中边框转黄 ──
     let input_title = if state.running {
-        " Agent running... (Esc to interrupt, you can still type) "
+        Line::from(vec![
+            Span::styled(
+                format!("{} 运行中 ", SPINNER[state.spinner_frame % SPINNER.len()]),
+                Style::default().fg(theme::WARN),
+            ),
+            Span::styled("Esc 中断", Style::default().fg(theme::BORDER)),
+            Span::styled(" · 仍可输入", Style::default().fg(theme::BORDER)),
+        ])
     } else {
-        " Input (Enter: send | Shift+Enter: newline | Tab: complete | @file: attach) "
+        Line::from(vec![
+            Span::styled("Enter", Style::default().fg(theme::ACCENT_2)),
+            Span::styled(" 发送 ", Style::default().fg(theme::BORDER)),
+            Span::styled("Shift+Enter", Style::default().fg(theme::ACCENT_2)),
+            Span::styled(" 换行 ", Style::default().fg(theme::BORDER)),
+            Span::styled("Tab", Style::default().fg(theme::ACCENT_2)),
+            Span::styled(" 补全 ", Style::default().fg(theme::BORDER)),
+            Span::styled("@文件", Style::default().fg(theme::ACCENT_2)),
+            Span::styled(" 附件", Style::default().fg(theme::BORDER)),
+        ])
     };
     let input_block = Block::default()
         .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(if state.running {
-            Color::Yellow
+            theme::WARN
         } else {
-            Color::Blue
+            theme::ACCENT
         }))
-        .title(input_title);
-    let input_text: Vec<Line> = if state.input.lines.is_empty() {
-        vec![Line::from("")]
+        .title(input_title.alignment(Alignment::Right))
+        .title_bottom(Line::from(Span::styled(
+            format!(" {:?} ", state.mode),
+            theme::mode_badge(state.mode),
+        )));
+    let input_text: Vec<Line> = if state.input.is_empty() {
+        vec![Line::from(Span::styled(
+            "输入消息，/ 查看命令，@ 引用文件…",
+            Style::default().fg(theme::MUTED),
+        ))]
     } else {
         state
             .input
@@ -945,21 +1032,30 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
         frame.set_cursor_position((cursor_x, cursor_y));
     }
 
+    // ── 状态栏：左状态 + 右侧统计 ──
+    let status_color = if state.running || state.status.starts_with("[error]") {
+        theme::WARN
+    } else {
+        theme::MUTED
+    };
+    let spinner = if state.running {
+        format!("{} ", SPINNER[state.spinner_frame % SPINNER.len()])
+    } else {
+        String::new()
+    };
     let status_line = Line::from(vec![
         Span::styled(
-            format!(" {}", state.status),
-            Style::default().fg(Color::Yellow),
+            format!(" {spinner}{}", state.status),
+            Style::default().fg(status_color),
         ),
         Span::styled(
             format!(
-                " | ~{} tokens | {} msgs{} ",
+                " ~{} tok · {} msg{}",
                 state.estimated_tokens,
                 state.message_count,
-                session_label
-                    .map(|s| format!(" | session:{s}"))
-                    .unwrap_or_default()
+                session_label.map(|s| format!(" · {s}")).unwrap_or_default()
             ),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(theme::BORDER),
         ),
     ]);
     frame.render_widget(
@@ -969,13 +1065,13 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
 
     if let Some(comp) = &state.completion {
         let popup_height = match comp {
-            CompletionState::Slash { items, .. } => (items.len() as u16 + 2).min(10),
-            CompletionState::Mention { items, .. } => (items.len() as u16 + 2).min(10),
+            CompletionState::Slash { items, .. } => (items.len() as u16 + 2).min(12),
+            CompletionState::Mention { items, .. } => (items.len() as u16 + 2).min(12),
         };
         let popup_area = Rect {
             x: chunks[2].x + 1,
             y: chunks[2].y.saturating_sub(popup_height),
-            width: chunks[2].width.saturating_sub(2).min(90),
+            width: chunks[2].width.saturating_sub(2).min(96),
             height: popup_height,
         };
         frame.render_widget(Clear, popup_area);
@@ -983,31 +1079,145 @@ fn render(frame: &mut Frame, state: &AppState, session_label: Option<&str>) {
     }
 
     if let Some(pending) = &state.approval {
-        render_approval(frame, area, pending);
+        render_approval(frame, chunks[1], pending);
     }
 }
 
-fn mode_color(mode: PermissionMode) -> Color {
+fn mode_label(mode: PermissionMode) -> String {
     match mode {
-        PermissionMode::ReadOnly => Color::Green,
-        PermissionMode::Plan => Color::Magenta,
-        PermissionMode::AcceptEdits => Color::Cyan,
-        PermissionMode::Auto => Color::Yellow,
+        PermissionMode::ReadOnly => "只读".to_string(),
+        PermissionMode::Plan => "计划".to_string(),
+        PermissionMode::AcceptEdits => "自动改文件".to_string(),
+        PermissionMode::Auto => "自动".to_string(),
     }
+}
+
+/// Windows canonicalize 前缀 `\\?\` 会让路径显示变长，剥掉以便阅读。
+fn display_dir(dir: &Path) -> String {
+    let s = dir.display().to_string();
+    s.trim_start_matches("\\\\?\\").to_string()
 }
 
 fn render_approval(frame: &mut Frame, area: Rect, pending: &PendingApproval) {
     let is_plan = pending.request.tool_name == "ExitPlanMode";
-    let width = if area.width < 40 {
-        area.width
+    let accent = if is_plan { theme::SPECIAL } else { theme::WARN };
+    let max_width = area.width.saturating_sub(8).clamp(28, 92) as usize;
+    let inner_width = max_width.saturating_sub(8);
+
+    let title = if is_plan {
+        " 计划审批 · Plan Approval "
     } else {
-        area.width.clamp(40, 84)
+        " 工具审批 · Tool Approval "
     };
-    let height = if area.height < 8 {
-        area.height
+
+    let mut body_lines: Vec<Line> = Vec::new();
+    if is_plan {
+        let plan = pending
+            .request
+            .arguments
+            .get("plan")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&pending.request.target);
+        body_lines.push(Line::from(Span::styled(
+            plan.to_string(),
+            Style::default().fg(theme::TEXT),
+        )));
     } else {
-        area.height.clamp(8, 20)
-    };
+        let reason = if pending.request.reason.is_empty() {
+            pending.request.tool_name.clone()
+        } else {
+            pending.request.reason.clone()
+        };
+        body_lines.push(Line::from(vec![
+            Span::styled(" 原因 ", Style::default().fg(theme::MUTED)),
+            Span::styled(
+                truncate(&reason, inner_width),
+                Style::default().fg(theme::TEXT),
+            ),
+        ]));
+        body_lines.push(Line::from(vec![
+            Span::styled(" 目标 ", Style::default().fg(theme::MUTED)),
+            Span::styled(
+                truncate(&pending.request.target, inner_width),
+                Style::default().fg(theme::ACCENT_2),
+            ),
+        ]));
+        body_lines.push(Line::from(""));
+        // 参数按 key: value 展示，长值截断。
+        let mut keys: Vec<&String> = pending
+            .request
+            .arguments
+            .as_object()
+            .map(|m| m.keys().collect())
+            .unwrap_or_default();
+        keys.sort();
+        let arg_count = keys.len();
+        for key in keys {
+            let value = pending.request.arguments[key].as_str().unwrap_or("");
+            body_lines.push(Line::from(vec![
+                Span::styled(
+                    format!(" {key} "),
+                    Style::default()
+                        .fg(theme::ACCENT)
+                        .add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    truncate(
+                        &value.replace('\n', " ⏎ "),
+                        inner_width.saturating_sub(key.len() + 2),
+                    ),
+                    Style::default().fg(theme::TEXT),
+                ),
+            ]));
+        }
+        if arg_count == 0 {
+            let raw = serde_json::to_string_pretty(&pending.request.arguments).unwrap_or_default();
+            body_lines.push(Line::from(Span::styled(
+                truncate(&raw, inner_width),
+                Style::default().fg(theme::MUTED),
+            )));
+        }
+    }
+
+    let footer = Line::from(vec![
+        Span::styled(" y ", Style::default().fg(Color::Black).bg(accent)),
+        Span::styled(
+            if is_plan {
+                " 批准 "
+            } else {
+                " 允许一次 "
+            },
+            Style::default().fg(theme::TEXT),
+        ),
+        Span::raw("  "),
+        if !is_plan {
+            Span::styled(" a ", Style::default().fg(Color::Black).bg(theme::ACCENT_2))
+        } else {
+            Span::raw("   ")
+        },
+        if !is_plan {
+            Span::styled(" 本会话总是允许 ", Style::default().fg(theme::TEXT))
+        } else {
+            Span::raw("")
+        },
+        Span::raw("  "),
+        Span::styled(
+            " n/Esc ",
+            Style::default().fg(Color::Black).bg(theme::BORDER),
+        ),
+        Span::styled(" 拒绝 ", Style::default().fg(theme::TEXT)),
+    ]);
+
+    // 尺寸按内容自适应：宽度跟随最长正文行，高度为正文 + 边框 + 按键行。
+    let content_width = body_lines
+        .iter()
+        .map(|l| l.width())
+        .max()
+        .unwrap_or(24)
+        .clamp(24, inner_width);
+    let width = (content_width as u16 + 8).min(area.width.max(20));
+    let wanted_height = body_lines.len() as u16 + 5;
+    let height = wanted_height.clamp(8, area.height.max(8));
     let x = area.x + area.width.saturating_sub(width) / 2;
     let y = area.y + area.height.saturating_sub(height) / 2;
     let popup = Rect {
@@ -1018,49 +1228,27 @@ fn render_approval(frame: &mut Frame, area: Rect, pending: &PendingApproval) {
     };
     frame.render_widget(Clear, popup);
 
-    let body = if is_plan {
-        pending
-            .request
-            .arguments
-            .get("plan")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&pending.request.target)
-            .to_string()
-    } else {
-        format!(
-            "Reason: {}\nTarget: {}\n\nInput:\n{}",
-            pending.request.reason,
-            pending.request.target,
-            serde_json::to_string_pretty(&pending.request.arguments).unwrap_or_default()
-        )
-    };
-    let footer = if is_plan {
-        "\n\n[y] Approve plan   [n]/[Esc] Reject"
-    } else {
-        "\n\n[y] Allow once   [a] Allow always (session)   [n]/[Esc] Deny"
-    };
-    let title = if is_plan {
-        " Plan Approval Required "
-    } else {
-        " Tool Approval Required "
-    };
-    let color = if is_plan {
-        Color::Magenta
-    } else {
-        Color::Yellow
-    };
-    let paragraph = Paragraph::new(format!("{body}{footer}"))
+    let paragraph = Paragraph::new(body_lines)
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(color))
-                .title(Span::styled(
-                    title,
-                    Style::default().fg(color).add_modifier(Modifier::BOLD),
-                )),
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(accent))
+                .title(Span::styled(title, Style::default().fg(accent)))
+                .title_bottom(footer.alignment(Alignment::Center))
+                .padding(ratatui::widgets::Padding::horizontal(1)),
         )
         .wrap(Wrap { trim: false });
     frame.render_widget(paragraph, popup);
+}
+
+fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let kept: String = s.chars().take(max.saturating_sub(1)).collect();
+        format!("{kept}…")
+    }
 }
 
 fn build_display_lines(entries: &[DisplayEntry]) -> Vec<Line<'static>> {
@@ -1070,48 +1258,56 @@ fn build_display_lines(entries: &[DisplayEntry]) -> Vec<Line<'static>> {
             DisplayEntry::User(text) => {
                 lines.push(Line::from(""));
                 for (idx, l) in text.lines().enumerate() {
-                    let prefix = if idx == 0 { "> " } else { "  " };
-                    lines.push(Line::from(Span::styled(
-                        format!("{prefix}{l}"),
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD),
-                    )));
+                    if idx == 0 {
+                        lines.push(Line::from(vec![
+                            Span::styled(" ❯ ", theme::badge()),
+                            Span::styled(
+                                l.to_string(),
+                                Style::default()
+                                    .fg(theme::TEXT)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                        ]));
+                    } else {
+                        lines.push(Line::from(vec![
+                            Span::raw("   "),
+                            Span::styled(
+                                l.to_string(),
+                                Style::default()
+                                    .fg(theme::TEXT)
+                                    .add_modifier(Modifier::BOLD),
+                            ),
+                        ]));
+                    }
                 }
             }
             DisplayEntry::Assistant(text) => {
-                for l in text.lines() {
-                    lines.push(Line::from(l.to_string()));
+                let mut md = markdown::render_markdown(text);
+                if md.is_empty() {
+                    md.push(Line::from(""));
                 }
-                if text.is_empty() {
-                    lines.push(Line::from(""));
-                }
+                lines.extend(md);
             }
             DisplayEntry::Reasoning(text) => {
                 for l in text.lines() {
                     lines.push(Line::from(Span::styled(
                         format!("  {l}"),
                         Style::default()
-                            .fg(Color::DarkGray)
+                            .fg(theme::MUTED)
                             .add_modifier(Modifier::ITALIC),
                     )));
                 }
             }
             DisplayEntry::ToolCall { name, summary } => {
                 lines.push(Line::from(vec![
-                    Span::styled(
-                        "  [tool] ",
-                        Style::default()
-                            .fg(Color::Blue)
-                            .add_modifier(Modifier::BOLD),
-                    ),
+                    Span::styled("  ▸ ", Style::default().fg(theme::ACCENT)),
                     Span::styled(
                         name.clone(),
                         Style::default()
-                            .fg(Color::Blue)
+                            .fg(theme::ACCENT)
                             .add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(format!(" {summary}"), Style::default().fg(Color::Gray)),
+                    Span::styled(format!(" {summary}"), Style::default().fg(theme::MUTED)),
                 ]));
             }
             DisplayEntry::ToolResult {
@@ -1119,41 +1315,46 @@ fn build_display_lines(entries: &[DisplayEntry]) -> Vec<Line<'static>> {
                 is_error,
                 body,
             } => {
-                let color = if *is_error { Color::Red } else { Color::Green };
-                let tag = if *is_error { "error" } else { "ok" };
-                lines.push(Line::from(Span::styled(
-                    format!("  [{tag}] {name}"),
-                    Style::default().fg(color),
-                )));
+                let (color, tag) = if *is_error {
+                    (theme::BAD, "✗")
+                } else {
+                    (theme::GOOD, "✓")
+                };
+                lines.push(Line::from(vec![
+                    Span::styled(format!("  {tag} "), Style::default().fg(color)),
+                    Span::styled(
+                        name.clone(),
+                        Style::default().fg(color).add_modifier(Modifier::BOLD),
+                    ),
+                ]));
                 if body.contains("@@")
                     && body
                         .lines()
                         .any(|l| l.starts_with('+') || l.starts_with('-'))
                 {
                     for l in body.lines() {
-                        let lc = if l.starts_with('+') && !l.starts_with("+++") {
-                            Color::Green
+                        let style = if l.starts_with('+') && !l.starts_with("+++") {
+                            Style::default()
+                                .fg(theme::GOOD)
+                                .bg(theme::SURFACE)
+                                .add_modifier(Modifier::BOLD)
                         } else if l.starts_with('-') && !l.starts_with("---") {
-                            Color::Red
+                            Style::default()
+                                .fg(theme::BAD)
+                                .bg(theme::SURFACE)
+                                .add_modifier(Modifier::BOLD)
                         } else if l.starts_with("@@") {
-                            Color::Cyan
+                            Style::default().fg(theme::ACCENT_2)
                         } else {
-                            Color::Gray
+                            Style::default().fg(theme::MUTED)
                         };
-                        lines.push(Line::from(Span::styled(
-                            format!("    {l}"),
-                            Style::default().fg(lc),
-                        )));
+                        lines.push(Line::from(Span::styled(format!("    {l} "), style)));
                     }
                 } else {
                     for l in body.lines() {
                         lines.push(Line::from(Span::styled(
                             format!("    {l}"),
-                            Style::default().fg(if *is_error {
-                                Color::Red
-                            } else {
-                                Color::DarkGray
-                            }),
+                            Style::default().fg(if *is_error { theme::BAD } else { theme::MUTED }),
                         )));
                     }
                 }
@@ -1161,16 +1362,16 @@ fn build_display_lines(entries: &[DisplayEntry]) -> Vec<Line<'static>> {
             DisplayEntry::System(text) => {
                 for l in text.lines() {
                     lines.push(Line::from(Span::styled(
-                        l.to_string(),
-                        Style::default().fg(Color::Gray),
+                        format!("  ⓘ {l}"),
+                        Style::default().fg(theme::MUTED),
                     )));
                 }
             }
             DisplayEntry::Error(text) => {
                 for l in text.lines() {
                     lines.push(Line::from(Span::styled(
-                        l.to_string(),
-                        Style::default().fg(Color::Red),
+                        format!("  ✗ {l}"),
+                        Style::default().fg(theme::BAD).add_modifier(Modifier::BOLD),
                     )));
                 }
             }

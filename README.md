@@ -48,7 +48,7 @@
 | **类型安全工具体系** | 基于 `TypedTool` + `schemars` + `serde` 自动生成 JSON Schema；内置 16 个 Claude Code 风格工具，文件操作默认限制在工作区内 |
 | **编辑安全与 Diff** | 强制先读后写（Read-before-Edit）、外部修改（mtime）检测、路径逃逸拦截，写入前自动创建快照并返回统一行级 Diff |
 | **权限与 Plan Mode** | `ReadOnly` / `Plan` / `AcceptEdits` / `Auto` 四种模式；支持 `Deny > 会话允许 > Ask > Allow` 规则链（命令前缀与路径通配符）及异步人工审批回调 |
-| **全屏 TUI 与行式 REPL** | Ratatui + Crossterm 全屏界面：流式渲染、红绿 Diff、`/` 与 `@文件` 补全、`Esc`/`Ctrl+C` 中断、`y/n/a` 审批弹窗、鼠标滚轮翻页；非 TTY 环境自动回退行式 REPL |
+| **全屏 TUI 与行式 REPL** | Ratatui + Crossterm 全屏界面：流式渲染、Markdown 高亮（标题/加粗/行内代码/代码块）、红绿 Diff 底色、运行中 spinner 动画、圆角边框与统一配色主题、`/` 与 `@文件` 补全弹窗、`Esc`/`Ctrl+C` 中断、`y/n/a` 审批弹窗、鼠标滚轮翻页；非 TTY 环境自动回退行式 REPL |
 | **检查点与回滚** | 每轮提问前自动创建检查点，`Write` / `Edit` 前备份原文件；`/rewind [steps]` 同时回滚文件改动与对话历史 |
 | **上下文管理** | 按 ASCII / CJK 区分估算并用 API 真实 `prompt_tokens` 校准；超阈值自动压缩（Auto-Compact），遇到上下文溢出时自动执行 Micro-compact → Compact → 重试 |
 | **分层记忆与 `@文件`** | 自动加载 `~/.claude/CLAUDE.md`、`~/.agentloom/CLAUDE.md` 及仓库链路上的 `CLAUDE.md` / `AGENTS.md`，支持 `@import` 递归导入与提示词 `@path` 附件展开（自动过滤敏感文件） |
@@ -83,7 +83,7 @@
 
 ![行式 REPL](docs/images/cli-repl.png)
 
-### 6. 完整测试套件运行结果（59 passed, 0 failed）
+### 6. 完整测试套件运行结果（64 passed, 0 failed）
 
 ![cargo test 运行结果](docs/images/cargo-test.png)
 
@@ -112,7 +112,7 @@
 flowchart TB
     subgraph Entry["入口与交互层"]
         Main["main.rs<br/>CLI 参数 / 单次任务模式"]
-        TUI["tui.rs<br/>Ratatui + Crossterm 全屏 TUI"]
+        TUI["tui/<br/>Ratatui + Crossterm 全屏 TUI<br/>theme 配色 · markdown 渲染"]
         REPL["cli.rs<br/>行式 REPL / 斜杠命令 / 终端审批"]
         Cancel["cancel.rs<br/>CancellationToken 统一取消"]
     end
@@ -584,7 +584,7 @@ cargo build --release --locked --target x86_64-unknown-linux-musl
 ├── src/
 │   ├── main.rs                # CLI 入口：TTY 进入 TUI（--plain 回退 REPL），带参单次执行
 │   ├── lib.rs                 # 库入口
-│   ├── tui.rs                 # Ratatui + Crossterm 全屏 TUI
+│   ├── tui/                   # 全屏 TUI（mod 主循环 · theme 配色 · markdown 渲染）
 │   ├── cli.rs                 # 行式 REPL、斜杠命令与终端审批
 │   ├── cancel.rs              # CancellationToken（流式 / 重试 / 子进程取消）
 │   ├── constant.rs            # 预定义模型常量
@@ -677,7 +677,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
-当前测试基线：**59 个测试全部通过**（22 个单元测试 + 7 个 `agent_integration` + 7 个 `tier1_features` + 6 个 `tier2_features` + 7 个 `tier3_features` + 10 个 `tier4_features`）。测试通过 `MockModel`、本地子进程与本地 TCP/HTTP 服务覆盖多轮工具调用、权限审批、取消、压缩恢复、MCP stdio/HTTP、Hooks、回滚与 TUI 输入逻辑。
+当前测试基线：**64 个测试全部通过**（27 个单元测试 + 7 个 `agent_integration` + 7 个 `tier1_features` + 6 个 `tier2_features` + 7 个 `tier3_features` + 10 个 `tier4_features`）。测试通过 `MockModel`、本地子进程与本地 TCP/HTTP 服务覆盖多轮工具调用、权限审批、取消、压缩恢复、MCP stdio/HTTP、Hooks、回滚与 TUI 输入逻辑。
 
 ### 开发约定
 
@@ -713,7 +713,7 @@ cargo test --all-targets
 这是 Rust 标准库 `Path::canonicalize` 在 Windows 上返回扩展长度路径的正常行为，不影响文件读写与工具使用。
 
 **Q8：没有 API Key 能验证项目功能吗？**
-可以。直接运行 `cargo test --all-targets` 即可离线执行全部 59 个端到端与单元测试，覆盖工具调用、MCP、Hooks、Shell、权限与回滚等核心逻辑。
+可以。直接运行 `cargo test --all-targets` 即可离线执行全部 64 个端到端与单元测试，覆盖工具调用、MCP、Hooks、Shell、权限与回滚等核心逻辑。
 
 ---
 

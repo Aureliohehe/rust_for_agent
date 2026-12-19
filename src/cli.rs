@@ -145,7 +145,7 @@ pub async fn run_repl_loop<W: AsyncWrite + Unpin>(
     write_str(
         &mut out,
         &format!(
-            "AgentLoom interactive session\nModel: {} | Mode: {:?} | Dir: {}\nType /help for commands, /exit to quit.\n",
+            "AgentLoom 交互式会话\n模型: {} | 模式: {:?} | 目录: {}\n输入 /help 查看命令，/exit 退出。\n",
             agent.config.model,
             agent.permission_mode(),
             agent.working_dir().display()
