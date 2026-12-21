@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-`agentloom` 是基于 Rust（Edition 2024）实现的 Claude Code 风格 AI Agent 框架与终端客户端，兼容 OpenAI Chat Completions 协议，提供全屏 Ratatui TUI、行式 REPL、类型安全工具系统、权限与 Plan Mode、上下文压缩、JSONL 会话持久化、子代理、Skills、Hooks 与 MCP 客户端。
+`agentloom` 是基于 Rust（Edition 2024）实现的 Claude Code 风格 AI Agent 框架与终端客户端，兼容 OpenAI Chat Completions 协议，提供全屏 Ratatui TUI、行式 REPL、类型安全工具系统、权限与 Plan Mode、上下文压缩、JSONL 会话持久化、仓库级 Auto Memory、子代理、Skills、Hooks 与 MCP 客户端。
 
 ## 修改后提交与推送（默认工作流）
 
@@ -45,13 +45,13 @@ cargo run
 ## 代码与架构约定
 
 - **模块边界**：
-  - `src/agent/`：Agent 主循环（`core.rs`）、上下文与压缩（`history.rs`）、快照回滚（`checkpoint.rs`）、会话（`session.rs`）、记忆与 `@` 引用、Hooks、Skills、子代理、持久化 Shell。
+  - `src/agent/`：Agent 主循环（`core.rs`）、上下文与压缩（`history.rs`）、快照回滚（`checkpoint.rs`）、会话（`session.rs`）、分层记忆、仓库级 Auto Memory 与 `@` 引用、Hooks、Skills、子代理、持久化 Shell。
   - `src/tools/`：`Tool` / `TypedTool` / `ToolContext`、注册表、权限管理、Diff 与内置工具；新增工具需准确标注 `ToolPermission::{ReadOnly, Write, Execute}`。
   - `src/llm/`：`ChatModel` 抽象、`OpenAiModel` SSE 解析、错误分类重试与并发限流。
   - `src/tui/` / `src/cli.rs` / `src/main.rs`：交互界面（`tui/mod.rs` 主循环、`tui/theme.rs` 配色、`tui/markdown.rs` Markdown 渲染）与 CLI 入口。
 - **异步流写法**：在 `async_stream::try_stream!` 宏内部避免使用 let-chain，保持嵌套 `if` 写法。
 - **跨平台路径**：`ToolContext` 会 canonicalize 路径（Windows 下带 `\\?\` 前缀），测试断言路径时需考虑该行为。
-- **测试隔离**：测试使用临时目录作为工作区，并按需关闭 `load_memory` / `load_skills` / `load_mcp` / `load_hooks`，避免读取宿主机配置。
+- **测试隔离**：测试使用临时目录作为工作区，并按需关闭 `load_memory` / `auto_memory` / `load_skills` / `load_mcp` / `load_hooks`，或将 `auto_memory_dir` 指向临时目录，避免读写宿主机配置。
 
 ## 安全与文档同步
 

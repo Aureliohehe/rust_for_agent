@@ -205,6 +205,7 @@ fn config_for(dir: &Path) -> AgentConfig {
         working_dir: dir.to_path_buf(),
         retry_times: 2,
         load_memory: false,
+        auto_memory: false,
         ..AgentConfig::new("mock")
     }
 }
@@ -309,6 +310,66 @@ async fn hierarchical_memory_and_mentions_enable_direct_edit() {
         "{user}"
     );
     assert!(user.contains("fn main() {}"), "{user}");
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
+async fn auto_memory_round_trip_loads_only_the_index_in_a_new_session() {
+    let dir = temp_dir("auto_memory");
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    let memory_dir = dir.join("auto-memory");
+    let model = MockModel::new(vec![
+        MockStep::Stream(tool_call_chunks(
+            "m1",
+            "SaveMemory",
+            r#"{"type":"feedback","name":"feedback_testing","description":"Preferred verification workflow","content":"Use cargo test --all-targets after code changes.","mode":"append"}"#,
+        )),
+        MockStep::Stream(tool_call_chunks(
+            "m2",
+            "ReadMemory",
+            r#"{"name":"feedback_testing"}"#,
+        )),
+        MockStep::Stream(final_chunks("memory saved and recalled")),
+    ]);
+    let mut config = config_for(&dir);
+    config.auto_memory = true;
+    config.auto_memory_dir = Some(memory_dir.clone());
+    let mut agent = Agent::with_model(
+        model,
+        config.clone(),
+        ToolRegistry::new().with_builtin_tools(),
+    )
+    .unwrap();
+
+    let result = agent.run("Remember my test preference").await.unwrap();
+    assert_eq!(result.final_text, "memory saved and recalled");
+    assert_eq!(agent.auto_memory_dir(), Some(memory_dir.as_path()));
+    let topic = std::fs::read_to_string(memory_dir.join("feedback_testing.md")).unwrap();
+    assert!(topic.contains("type: feedback"));
+    assert!(topic.contains("Use cargo test --all-targets after code changes."));
+    let index = std::fs::read_to_string(memory_dir.join("MEMORY.md")).unwrap();
+    assert!(index.contains("[Preferred verification workflow](feedback_testing.md)"));
+
+    let next_model = MockModel::new(vec![MockStep::Stream(final_chunks("new session"))]);
+    let mut next_agent = Agent::with_model(
+        next_model.clone(),
+        config,
+        ToolRegistry::new().with_builtin_tools(),
+    )
+    .unwrap();
+    next_agent.run("Start a new session").await.unwrap();
+    let requests = next_model.stream_requests.lock().unwrap();
+    let system = message_text(&requests[0].messages[0]);
+    assert!(system.contains("<auto-memory>"), "{system}");
+    assert!(
+        system.contains("Preferred verification workflow"),
+        "{system}"
+    );
+    assert!(
+        !system.contains("Use cargo test --all-targets after code changes."),
+        "{system}"
+    );
 
     std::fs::remove_dir_all(dir).ok();
 }

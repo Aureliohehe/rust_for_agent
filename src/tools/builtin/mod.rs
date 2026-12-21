@@ -2,6 +2,7 @@ pub mod bash;
 pub mod edit;
 pub mod glob;
 pub mod grep;
+pub mod memory;
 pub mod plan;
 pub mod read;
 pub mod skill;
@@ -23,6 +24,9 @@ pub fn register_builtin_tools(registry: &mut ToolRegistry) {
         .register(bash::kill_shell_tool())
         .register(todo::todo_tool())
         .register(skill::skill_tool())
+        .register(memory::save_memory_tool())
+        .register(memory::read_memory_tool())
+        .register(memory::delete_memory_tool())
         .register(plan::exit_plan_mode_tool())
         .register(task::task_output_tool())
         .register(task::task_stop_tool())

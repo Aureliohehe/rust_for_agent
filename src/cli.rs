@@ -594,12 +594,16 @@ pub async fn handle_command<W: AsyncWrite + Unpin>(
             write_str(
                 out,
                 &format!(
-                    "Model: {}\nMode: {:?}\nDirectory: {}\nSession: {}\nMemory files: {}\nMessages: {}\nEstimated tokens: {}\n",
+                    "Model: {}\nMode: {:?}\nDirectory: {}\nSession: {}\nMemory files: {}\nAuto memory: {}\nMessages: {}\nEstimated tokens: {}\n",
                     agent.config.model,
                     agent.permission_mode(),
                     agent.working_dir().display(),
                     agent.session_id().unwrap_or("(ephemeral)"),
                     agent.memory_sources().len(),
+                    agent
+                        .auto_memory_dir()
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| "(disabled)".to_string()),
                     agent.messages().len(),
                     agent.estimated_tokens()
                 ),

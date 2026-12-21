@@ -28,6 +28,7 @@ use crate::{
 
 use super::{
     accumulator::StreamAccumulator,
+    auto_memory::{AutoMemoryStore, render_auto_memory_section},
     config::AgentConfig,
     event::{AgentEvent, AgentRunResult, TokenUsage},
     history::{ConversationHistory, render_transcript},
@@ -61,6 +62,7 @@ pub struct Agent {
     ctx: ToolContext,
     system_prompt: String,
     memory_sources: Vec<PathBuf>,
+    auto_memory: Option<Arc<AutoMemoryStore>>,
     session: Option<SessionStore>,
     persisted_len: usize,
     mcp_status: Vec<McpServerStatus>,
@@ -85,11 +87,21 @@ impl Agent {
     pub fn with_model(
         model: Arc<dyn ChatModel>,
         mut config: AgentConfig,
-        tools: ToolRegistry,
+        mut tools: ToolRegistry,
     ) -> anyhow::Result<Self> {
         if !config.load_mcp {
             config.mcp_servers.clear();
         }
+        let auto_memory = if config.auto_memory {
+            AutoMemoryStore::for_project(&config.working_dir, config.auto_memory_dir.as_deref())
+                .map(Arc::new)
+        } else {
+            tools
+                .remove("SaveMemory")
+                .remove("ReadMemory")
+                .remove("DeleteMemory");
+            None
+        };
         let permissions = PermissionManager::new(
             config.permission_mode,
             config.permission_rules.clone(),
@@ -100,6 +112,7 @@ impl Agent {
             permissions,
             CancellationToken::new(),
         );
+        ctx.auto_memory = auto_memory.clone();
         if !config.load_skills {
             ctx.skills = Arc::new(SkillCatalog::default());
         }
@@ -112,8 +125,12 @@ impl Agent {
             .unwrap_or_else(|| default_plan_file(&ctx.working_dir));
         ctx.set_plan_file(Some(plan_file));
 
-        let (base_prompt, memory_sources) =
-            build_system_prompt(&config, &ctx.skills, &ctx.custom_agents);
+        let (base_prompt, memory_sources) = build_system_prompt(
+            &config,
+            &ctx.skills,
+            &ctx.custom_agents,
+            auto_memory.as_deref(),
+        );
         let system_prompt = compose_system_prompt(
             &base_prompt,
             config.permission_mode,
@@ -147,6 +164,7 @@ impl Agent {
             ctx,
             system_prompt: base_prompt,
             memory_sources,
+            auto_memory,
             session,
             persisted_len,
             mcp_status: Vec::new(),
@@ -171,6 +189,9 @@ impl Agent {
             "Task",
             "TaskOutput",
             "TaskStop",
+            "SaveMemory",
+            "ReadMemory",
+            "DeleteMemory",
             "ToolSearch",
         ];
         let threshold = self.config.tool_search_threshold;
@@ -244,8 +265,12 @@ impl Agent {
         if !self.config.load_skills {
             self.ctx.skills = Arc::new(SkillCatalog::default());
         }
-        let (base_prompt, memory_sources) =
-            build_system_prompt(&self.config, &self.ctx.skills, &self.ctx.custom_agents);
+        let (base_prompt, memory_sources) = build_system_prompt(
+            &self.config,
+            &self.ctx.skills,
+            &self.ctx.custom_agents,
+            self.auto_memory.as_deref(),
+        );
         let system_prompt = compose_system_prompt(
             &base_prompt,
             self.permission_mode(),
@@ -454,6 +479,10 @@ impl Agent {
 
     pub fn memory_sources(&self) -> &[PathBuf] {
         &self.memory_sources
+    }
+
+    pub fn auto_memory_dir(&self) -> Option<&Path> {
+        self.auto_memory.as_ref().map(|store| store.root())
     }
 
     fn sync_session(&mut self) -> anyhow::Result<()> {
@@ -990,6 +1019,7 @@ fn build_system_prompt(
     config: &AgentConfig,
     skills: &SkillCatalog,
     agents: &super::agents::AgentCatalog,
+    auto_memory: Option<&AutoMemoryStore>,
 ) -> (String, Vec<PathBuf>) {
     let mut prompt = config.system_prompt.clone();
     let mut sources = Vec::new();
@@ -997,6 +1027,9 @@ fn build_system_prompt(
         let memory = load_project_memory(&config.working_dir);
         prompt.push_str(&render_memory_section(&memory));
         sources = memory.sources;
+    }
+    if let Some(store) = auto_memory {
+        prompt.push_str(&render_auto_memory_section(store));
     }
     if config.load_skills {
         prompt.push_str(&skills.render_prompt_section());

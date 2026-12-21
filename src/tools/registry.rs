@@ -28,6 +28,11 @@ impl ToolRegistry {
         self
     }
 
+    pub fn remove(&mut self, name: &str) -> &mut Self {
+        self.tools.remove(name);
+        self
+    }
+
     pub fn with_builtin_tools(mut self) -> Self {
         super::builtin::register_builtin_tools(&mut self);
         self

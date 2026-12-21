@@ -32,6 +32,8 @@ pub struct AgentConfig {
     pub keep_recent_messages: usize,
     pub retry_times: usize,
     pub load_memory: bool,
+    pub auto_memory: bool,
+    pub auto_memory_dir: Option<PathBuf>,
     pub persist_session: bool,
     pub session_dir: Option<PathBuf>,
     pub load_skills: bool,
@@ -86,6 +88,14 @@ impl AgentConfig {
         if let Ok(val) = std::env::var("AGENT_LOAD_MEMORY") {
             config.load_memory = !matches!(val.as_str(), "0" | "false" | "off");
         }
+        if let Ok(val) = std::env::var("AGENT_AUTO_MEMORY") {
+            config.auto_memory = !matches!(val.as_str(), "0" | "false" | "off");
+        }
+        if let Ok(dir) = std::env::var("AGENT_AUTO_MEMORY_DIR")
+            && !dir.trim().is_empty()
+        {
+            config.auto_memory_dir = Some(PathBuf::from(dir));
+        }
         if let Ok(dir) = std::env::var("AGENT_SESSION_DIR")
             && !dir.trim().is_empty()
         {
@@ -134,6 +144,8 @@ impl AgentConfig {
             keep_recent_messages: 8,
             retry_times: 3,
             load_memory: true,
+            auto_memory: true,
+            auto_memory_dir: None,
             persist_session: false,
             session_dir: None,
             load_skills: true,

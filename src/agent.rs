@@ -1,5 +1,6 @@
 pub mod accumulator;
 pub mod agents;
+pub mod auto_memory;
 pub mod checkpoint;
 pub mod commands;
 pub mod config;
@@ -15,6 +16,7 @@ pub mod skills;
 pub mod subagent;
 
 pub use agents::{AgentCatalog, CustomAgent};
+pub use auto_memory::{AutoMemoryStore, MemoryKind, MemoryWriteMode};
 pub use commands::{CommandCatalog, CustomCommand};
 pub use config::AgentConfig;
 pub use core::Agent;

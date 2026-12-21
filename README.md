@@ -13,7 +13,7 @@
 
 </div>
 
-`agentloom` 是一个兼容 **OpenAI Chat Completions 协议** 的 AI Agent 框架与命令行工具。Agent 设计参考 **Claude / Claude Code** 的核心机制：流式 Agent 循环（Agent Loop）、类型安全工具调用、规则化权限与 Plan Mode、全屏 Ratatui TUI、文件检查点回滚（`/rewind`）、分层记忆与 `@文件` 引用、上下文自动/被动压缩、JSONL 会话持久化、后台异步子代理、`SKILL.md` 渐进式技能加载、生命周期 Hooks，以及 MCP（stdio / Streamable HTTP）与 ToolSearch 延迟工具加载。
+`agentloom` 是一个兼容 **OpenAI Chat Completions 协议** 的 AI Agent 框架与命令行工具。Agent 设计参考 **Claude / Claude Code** 的核心机制：流式 Agent 循环（Agent Loop）、类型安全工具调用、规则化权限与 Plan Mode、全屏 Ratatui TUI、文件检查点回滚（`/rewind`）、分层记忆、仓库级 Auto Memory 与 `@文件` 引用、上下文自动/被动压缩、JSONL 会话持久化、后台异步子代理、`SKILL.md` 渐进式技能加载、生命周期 Hooks，以及 MCP（stdio / Streamable HTTP）与 ToolSearch 延迟工具加载。
 
 可接入任何兼容 OpenAI Chat Completions 的 API 端点（如 OpenAI、OpenRouter、DeepSeek、Kimi、vLLM 等），也可通过 `ChatModel` trait 替换为自定义模型实现。
 
@@ -45,13 +45,14 @@
 | 模块 | 能力说明 |
 | --- | --- |
 | **流式 Agent 循环** | 边接收边产出文本、推理过程（`reasoning_content` / `reasoning` / `thinking`）与工具调用；只读工具并发执行，写入/执行类工具串行执行；工具报错作为 `is_error` 结果反馈给模型自我纠正 |
-| **类型安全工具体系** | 基于 `TypedTool` + `schemars` + `serde` 自动生成 JSON Schema；内置 16 个 Claude Code 风格工具，文件操作默认限制在工作区内 |
+| **类型安全工具体系** | 基于 `TypedTool` + `schemars` + `serde` 自动生成 JSON Schema；内置 Claude Code 风格工具，文件操作默认限制在工作区内 |
 | **编辑安全与 Diff** | 强制先读后写（Read-before-Edit）、外部修改（mtime）检测、路径逃逸拦截，写入前自动创建快照并返回统一行级 Diff |
 | **权限与 Plan Mode** | `ReadOnly` / `Plan` / `AcceptEdits` / `Auto` 四种模式；支持 `Deny > 会话允许 > Ask > Allow` 规则链（命令前缀与路径通配符）及异步人工审批回调 |
 | **全屏 TUI 与行式 REPL** | Ratatui + Crossterm 全屏界面：流式渲染、Markdown 高亮（标题/加粗/行内代码/代码块）、红绿 Diff 底色、运行中 spinner 动画、圆角边框与统一配色主题、`/` 与 `@文件` 补全弹窗、`Esc`/`Ctrl+C` 中断、`y/n/a` 审批弹窗、鼠标滚轮翻页；非 TTY 环境自动回退行式 REPL |
 | **检查点与回滚** | 每轮提问前自动创建检查点，`Write` / `Edit` 前备份原文件；`/rewind [steps]` 同时回滚文件改动与对话历史 |
 | **上下文管理** | 按 ASCII / CJK 区分估算并用 API 真实 `prompt_tokens` 校准；超阈值自动压缩（Auto-Compact），遇到上下文溢出时自动执行 Micro-compact → Compact → 重试 |
 | **分层记忆与 `@文件`** | 自动加载 `~/.claude/CLAUDE.md`、`~/.agentloom/CLAUDE.md` 及仓库链路上的 `CLAUDE.md` / `AGENTS.md`，支持 `@import` 递归导入与提示词 `@path` 附件展开（自动过滤敏感文件） |
+| **仓库级 Auto Memory** | `MEMORY.md` 索引启动加载（最多 200 行 / 25 KB），主题 Markdown 按需读取；模型通过 `SaveMemory` / `ReadMemory` / `DeleteMemory` 自动维护用户偏好、反馈、项目上下文与外部引用 |
 | **子代理与后台任务** | `Task` 派生独立上下文子代理（`explore` / `general` / 自定义），支持 `run_in_background` 异步执行、`TaskOutput` 查询与 `TaskStop` 独立取消 |
 | **持久化 Shell** | `Bash` 默认在跨平台持久化 Shell 中运行（保留 `cd` 与环境变量），支持超时、取消与后台运行（`BashOutput` / `KillShell`） |
 | **生态兼容** | 自动发现 `.claude/` 下的 Skills、自定义子代理、斜杠命令、Hooks 与 MCP 配置；MCP 支持 stdio 与 Streamable HTTP；工具数超阈值时自动启用 ToolSearch |
@@ -122,14 +123,14 @@ flowchart TB
         History["history.rs<br/>用量校准 Token 估算<br/>Auto-Compact / Micro-compact"]
         Checkpoint["checkpoint.rs<br/>文件快照与 /rewind"]
         Session["session.rs<br/>JSONL 事件溯源与恢复"]
-        Context["memory.rs · mentions.rs<br/>分层记忆 / @import / @文件展开"]
+        Context["memory.rs · auto_memory.rs · mentions.rs<br/>分层记忆 / Auto Memory / @文件展开"]
         Ext["hooks.rs · skills.rs<br/>agents.rs · commands.rs · subagent.rs<br/>生命周期钩子 / 技能 / 自定义扩展 / 子代理"]
     end
 
     subgraph Tools["工具与权限层 (src/tools/)"]
         Registry["ToolRegistry<br/>Schema 导出 / 分发执行"]
         Perm["PermissionManager<br/>ReadOnly / Plan / AcceptEdits / Auto<br/>规则链 + ToolApprover"]
-        Builtin["内置工具<br/>Read · Write · Edit · Glob · Grep<br/>Bash · BashOutput · KillShell<br/>Task · TaskOutput · TaskStop<br/>TodoList · Skill · ToolSearch · ExitPlanMode"]
+        Builtin["内置工具<br/>Read · Write · Edit · Glob · Grep<br/>Bash · BashOutput · KillShell<br/>Task · TaskOutput · TaskStop<br/>TodoList · Skill · ToolSearch · ExitPlanMode<br/>SaveMemory · ReadMemory · DeleteMemory"]
         Search["ToolSearch<br/>扩展工具按需激活"]
     end
 
@@ -254,6 +255,7 @@ futures = "0.3"
 | --- | --- | --- |
 | 环境变量 | 当前目录 `.env` | 不创建 `.env`，直接设置系统环境变量 |
 | 分层记忆 | `~/.claude/CLAUDE.md`、`~/.agentloom/CLAUDE.md`、Git 根目录到当前目录链路上的 `CLAUDE.md` / `AGENTS.md` | `AGENT_LOAD_MEMORY=0` |
+| Auto Memory | `~/.agentloom/projects/<目录slug>-<hash>/memory/MEMORY.md` 与主题 `.md` 文件；同一仓库子目录及关联 worktree 共享 | `AGENT_AUTO_MEMORY=0` |
 | MCP 服务 | `~/.agentloom/mcp.json`、`~/.claude/mcp.json`、`<git-root>/.mcp.json`、`<git-root>/.claude/mcp.json`、`<cwd>/.mcp.json` | `AGENT_LOAD_MCP=0` |
 | 生命周期 Hooks | `~/.claude/settings.json`、`~/.agentloom/settings.json`、`.claude/settings.json`、`.claude/settings.local.json`、`.agentloom/settings.json` | `AGENT_LOAD_HOOKS=0` |
 | Skills 技能 | 用户级与项目链路上的 `.claude/skills`、`.agents/skills`、`.agentloom/skills` 下的 `SKILL.md` | `AGENT_LOAD_SKILLS=0` |
@@ -276,6 +278,8 @@ CLI 启动时会通过 `dotenvy` 自动读取当前目录的 `.env`（系统环�
 | `AGENT_MAX_TURNS` | `25` | 单次任务最大 Agent 循环轮数 |
 | `AGENT_COMPACT_THRESHOLD` | `60000` | 触发自动上下文压缩的估算 Token 阈值（`0` 表示关闭自动压缩） |
 | `AGENT_LOAD_MEMORY` | `true` | 是否加载分层记忆文件（`0` / `false` / `off` 关闭） |
+| `AGENT_AUTO_MEMORY` | `true` | 是否启用仓库级 Auto Memory 及三个记忆工具（`0` / `false` / `off` 关闭） |
+| `AGENT_AUTO_MEMORY_DIR` | `~/.agentloom/projects/<目录slug>-<hash>/memory` | 自定义 Auto Memory 存储目录，支持 `~/`，建议使用绝对路径 |
 | `AGENT_SESSION_DIR` | `~/.agentloom/sessions` | JSONL 会话持久化根目录 |
 | `AGENT_LOAD_SKILLS` | `true` | 是否发现 `SKILL.md` 技能（`0` / `false` / `off` 关闭） |
 | `AGENT_LOAD_MCP` | `true` | 是否加载 MCP 配置（`0` / `false` / `off` 关闭） |
@@ -341,7 +345,7 @@ Options:
 | `/commands` | 列出自定义斜杠命令 |
 | `/agents` | 列出自定义子代理类型 |
 | `/tasks` | 列出后台子代理任务 |
-| `/status` | 查看模型、权限模式、会话 ID、记忆文件数与估算 Token |
+| `/status` | 查看模型、权限模式、会话 ID、记忆文件数、Auto Memory 路径与估算 Token |
 | `/sessions` | 列出当前目录最近的持久化会话 |
 | `/resume [id]` | 恢复指定 ID/前缀（或最近一次）会话 |
 | `/checkpoints` | 查看最近 20 个轮前检查点 |
@@ -358,6 +362,8 @@ Options:
 | `TodoList` | `ReadOnly` | 维护结构化任务清单（最多一个 `in_progress`） |
 | `Task` / `TaskOutput` / `TaskStop` | `ReadOnly` | 派生独立上下文子代理、查询后台任务结果、独立取消后台任务 |
 | `Skill` | `ReadOnly` | 按需加载 `SKILL.md` 完整指令正文 |
+| `ReadMemory` | `ReadOnly` | 按主题名读取 Auto Memory 正文 |
+| `SaveMemory` / `DeleteMemory` | `Write` | 新增、追加、覆盖或删除 Auto Memory，并同步维护 `MEMORY.md` 索引 |
 | `ToolSearch` | `ReadOnly` | 关键词搜索或 `select:name1,name2` 激活延迟加载的扩展工具 |
 | `ExitPlanMode` | `ReadOnly`* | Plan Mode 下提交计划供用户审批，批准后恢复原权限模式 |
 | `Write` | `Write` | 新建文件；覆盖已有文件前必须先 `Read`，自动快照并输出 Diff |
@@ -602,6 +608,7 @@ cargo build --release --locked --target x86_64-unknown-linux-musl
 │   │   ├── agents.rs          # .claude/agents/*.md 自定义子代理
 │   │   ├── commands.rs        # .claude/commands/*.md 自定义斜杠命令
 │   │   ├── memory.rs          # 分层记忆加载与 @import
+│   │   ├── auto_memory.rs     # 仓库级 Auto Memory、索引截断与主题文件维护
 │   │   ├── mentions.rs        # 提示词 @文件 / @目录 展开
 │   │   ├── session.rs         # JSONL 会话持久化与恢复
 │   │   ├── skills.rs          # SKILL.md 技能发现与渐进加载
@@ -628,7 +635,7 @@ cargo build --release --locked --target x86_64-unknown-linux-musl
 └── tests/
     ├── agent_integration.rs   # 基于 MockModel 的端到端 Agent 测试
     ├── tier1_features.rs      # Grep / 编辑保护 / 权限审批 / 取消 / REPL
-    ├── tier2_features.rs      # 分层记忆 / @引用 / 溢出恢复 / 重试 / 会话恢复
+    ├── tier2_features.rs      # 分层记忆 / Auto Memory / @引用 / 溢出恢复 / 重试 / 会话恢复
     ├── tier3_features.rs      # Skills / MCP stdio / 后台子代理 / Plan Mode
     └── tier4_features.rs      # 推理流 / 用量校准 / 后台 Shell / 回滚 / Hooks / MCP HTTP / ToolSearch / TUI
 ```
@@ -644,7 +651,8 @@ cargo build --release --locked --target x86_64-unknown-linux-musl
 | 类型 / 模块 | 关键签名与用途 |
 | --- | --- |
 | `agent::Agent` | `Agent::new(config)`、`Agent::with_model(model, config, tools)`、`run(prompt)`、`run_stream(prompt)`、`run_stream_with_cancel(prompt, token)`、`rewind(steps)`、`compact_now()`、`resume_session(path)`、`connect_configured_mcp()` |
-| `agent::AgentConfig` | `AgentConfig::from_env()` / `AgentConfig::new(model)`；可配置 `model`、`system_prompt`、`max_turns`、`max_tokens`、`temperature`、`working_dir`、`permission_mode`、`permission_rules`、`approver`、`compact_threshold_tokens`、`keep_recent_messages`、`retry_times` 等 |
+| `agent::AgentConfig` | `AgentConfig::from_env()` / `AgentConfig::new(model)`；可配置 `model`、`system_prompt`、`max_turns`、`max_tokens`、`temperature`、`working_dir`、`permission_mode`、`permission_rules`、`approver`、`compact_threshold_tokens`、`keep_recent_messages`、`retry_times`、`auto_memory`、`auto_memory_dir` 等 |
+| `agent::AutoMemoryStore` | 仓库级自动记忆存储；`load_index()` 加载受限索引，`read()` 读取主题，`save()` 追加或覆盖并更新索引，`delete()` 删除主题 |
 | `agent::AgentEvent` | `TurnStart`、`ReasoningDelta(String)`、`TextDelta(String)`、`ToolCall { id, name, arguments }`、`ToolResult { id, name, output }`、`MentionsAttached`、`Compacted`、`TurnEnd`、`Done { final_text, total_turns, total_usage }` |
 | `llm::model::ChatModel` | `create`、`create_stream`、`create_stream_events`（默认实现）；实现该 trait 即可接入非 OpenAI 模型或测试 `MockModel` |
 | `tools::ToolRegistry` | `ToolRegistry::new().with_builtin_tools()`、`register(tool)`、`execute(name, args, ctx)` |
@@ -677,14 +685,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test --all-targets
 ```
 
-当前测试基线：**64 个测试全部通过**（27 个单元测试 + 7 个 `agent_integration` + 7 个 `tier1_features` + 6 个 `tier2_features` + 7 个 `tier3_features` + 10 个 `tier4_features`）。测试通过 `MockModel`、本地子进程与本地 TCP/HTTP 服务覆盖多轮工具调用、权限审批、取消、压缩恢复、MCP stdio/HTTP、Hooks、回滚与 TUI 输入逻辑。
+当前测试基线：**68 个测试全部通过**（30 个单元测试 + 7 个 `agent_integration` + 7 个 `tier1_features` + 7 个 `tier2_features` + 7 个 `tier3_features` + 10 个 `tier4_features`）。测试通过 `MockModel`、本地子进程与本地 TCP/HTTP 服务覆盖多轮工具调用、Auto Memory 跨会话读写、权限审批、取消、压缩恢复、MCP stdio/HTTP、Hooks、回滚与 TUI 输入逻辑。
 
 ### 开发约定
 
 - **新增工具**：优先使用 `TypedTool` 定义参数结构体并派生 `JsonSchema`，根据副作用准确标注 `ToolPermission::{ReadOnly, Write, Execute}`，并在 `src/tools/builtin/` 与 `registry.rs` 中注册。
 - **异步流**：在 `async_stream::try_stream!` 宏内避免使用 let-chain（保持嵌套 `if` 以确保宏展开兼容）。
 - **Windows 路径**：`ToolContext` 会对工作目录与文件路径执行 `canonicalize`（Windows 下带 `\\?\` 前缀），断言路径时请注意归一化。
-- **测试隔离**：使用临时目录作为 `working_dir`，并在测试中显式关闭不需要的 `load_memory` / `load_skills` / `load_mcp` / `load_hooks`，避免读取宿主机配置。
+- **测试隔离**：使用临时目录作为 `working_dir`，并在测试中显式关闭不需要的 `load_memory` / `auto_memory` / `load_skills` / `load_mcp` / `load_hooks`，或将 `auto_memory_dir` 指向临时目录，避免读写宿主机配置。
 - **提交前**：请确保 `cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D warnings` 与 `cargo test --all-targets` 全部通过，并为新功能补充集成测试。
 
 ---

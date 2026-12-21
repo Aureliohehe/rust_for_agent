@@ -99,6 +99,7 @@ pub struct ToolContext {
     pub tool_search: Arc<Mutex<crate::tools::tool_search::ToolSearchState>>,
     pub custom_agents: Arc<crate::agent::agents::AgentCatalog>,
     pub custom_commands: Arc<crate::agent::commands::CommandCatalog>,
+    pub auto_memory: Option<Arc<crate::agent::auto_memory::AutoMemoryStore>>,
 }
 
 impl ToolContext {
@@ -121,6 +122,9 @@ impl ToolContext {
         let hooks = crate::agent::hooks::HookRunner::discover(&working_dir);
         let custom_agents = crate::agent::agents::AgentCatalog::discover(&working_dir);
         let custom_commands = crate::agent::commands::CommandCatalog::discover(&working_dir);
+        let auto_memory =
+            crate::agent::auto_memory::AutoMemoryStore::for_project(&working_dir, None)
+                .map(Arc::new);
         Self {
             working_dir,
             todos: Arc::new(Mutex::new(Vec::new())),
@@ -139,6 +143,7 @@ impl ToolContext {
             )),
             custom_agents: Arc::new(custom_agents),
             custom_commands: Arc::new(custom_commands),
+            auto_memory,
         }
     }
 
